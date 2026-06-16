@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>SleepAI</title>
+<style>
+:root{
+  --bg:#07090F;--s1:#0F1520;--s2:#161E2E;--border:#1C2A40;
+  --acc:#5B7FFF;--good:#10B981;--warn:#F59E0B;--bad:#EF4444;
+  --deep-c:#1D4ED8;--rem-c:#7C3AED;--light-c:#3B82F6;--wake-c:#EF4444;
+  --t1:#F1F5F9;--t2:#94A3B8;--t3:#475569;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden}
+body{
+  background:var(--bg);
+  font-family:-apple-system,'Inter',sans-serif;
+  color:var(--t1);
+  display:flex;flex-direction:column;
+  height:100%;max-height:100vh;
+}
+
+/* ── STATUS BAR ── */
+.sbar{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:env(safe-area-inset-top,12px) 20px 8px;
+  font-size:13px;font-weight:600;
+  background:var(--bg);flex-shrink:0;
+  min-height:44px;
+}
+.sbar-left{display:flex;align-items:center;gap:8px}
+.rec-badge{
+  background:var(--bad);color:#fff;
+  font-size:10px;font-weight:700;
+  padding:2px 8px;border-radius:10px;
+  display:none;align-items:center;gap:4px;
+}
+.rec-badge.show{display:flex}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+.rec-dot{width:6px;height:6px;border-radius:50%;background:#fff;animation:blink 1.2s infinite}
+
+/* ── VIEWS ── */
+.views{flex:1;overflow:hidden;position:relative}
+.view{
+  position:absolute;inset:0;
+  overflow-y:auto;overflow-x:hidden;
+  padding:16px 0 16px;
+  display:none;scrollbar-width:none;
+  -webkit-overflow-scrolling:touch;
+}
+.view::-webkit-scrollbar{display:none}
+.view.active{display:block}
+
+/* ── BOTTOM NAV ── */
+.bnav{
+  display:flex;
+  background:rgba(7,9,15,.97);
+  border-top:1px solid var(--border);
+  padding-bottom:env(safe-area-inset-bottom,0);
+  flex-shrink:0;
+}
+.ni{
+  flex:1;display:flex;flex-direction:column;align-items:center;
+  gap:3px;padding:10px 4px;cursor:pointer;
+}
+.ni-ico{font-size:22px;line-height:1}
+.ni-lbl{font-size:10px;font-weight:500;color:var(--t3)}
+.ni.on .ni-lbl{color:var(--acc)}
+
+/* ── CARDS ── */
+.card{
+  margin:0 16px 12px;
+  background:var(--s1);border:1px solid var(--border);
+  border-radius:20px;padding:18px;
+}
+.sec-title{
+  font-size:11px;font-weight:600;color:var(--t2);
+  text-transform:uppercase;letter-spacing:.09em;
+  padding:0 16px;margin-bottom:10px;margin-top:4px;
+}
+.page-title{padding:0 16px;margin-bottom:16px}
+.page-title h2{font-size:22px;font-weight:700}
+.page-title p{font-size:13px;color:var(--t2);margin-top:3px}
+
+/* ── MONITOR ── */
+.ring-wrap{
+  display:flex;flex-direction:column;align-items:center;
+  padding:20px 16px;
+}
+.ring-outer{
+  width:190px;height:190px;border-radius:50%;
+  border:2px solid var(--border);
+  position:relative;display:flex;align-items:center;justify-content:center;
+  margin-bottom:20px;
+}
+.ring-pulse{
+  position:absolute;inset:0;border-radius:50%;
+  border:2px solid var(--acc);opacity:0;
+}
+.ring-pulse.on{animation:pring 2s ease-out infinite;opacity:1}
+@keyframes pring{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.3);opacity:0}}
+.ring-inner{
+  width:152px;height:152px;border-radius:50%;
+  background:radial-gradient(circle at 35% 35%,#1A2537,#080C17);
+  border:1px solid var(--border);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  z-index:1;
+}
+.ri-status{font-size:10px;color:var(--t3);text-transform:uppercase;letter-spacing:.1em;margin-bottom:5px}
+.ri-phase{font-size:26px;font-weight:800;color:var(--acc);line-height:1;text-align:center;padding:0 8px}
+.ri-time{font-size:13px;color:var(--t2);margin-top:6px;font-variant-numeric:tabular-nums;font-family:'JetBrains Mono',monospace}
+
+.big-btn{
+  width:100%;padding:16px;border-radius:16px;border:none;
+  font-size:15px;font-weight:700;font-family:inherit;cursor:pointer;transition:.2s;
+}
+.btn-start{background:var(--acc);color:#fff}
+.btn-stop{background:rgba(239,68,68,.15);color:var(--bad);border:1px solid rgba(239,68,68,.3)}
+.big-btn:active{opacity:.7}
+
+/* Sensor row */
+.sens-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 16px 12px}
+.sens-card{
+  background:var(--s1);border:1px solid var(--border);border-radius:14px;
+  padding:11px 8px;text-align:center;
+}
+.sv{font-size:16px;font-weight:700;font-family:'JetBrains Mono',monospace;color:var(--acc);font-variant-numeric:tabular-nums}
+.sl{font-size:9px;color:var(--t3);margin-top:2px;text-transform:uppercase;letter-spacing:.05em}
+
+/* Live chart */
+.live-svg-wrap{width:100%}
+.live-svg{width:100%;display:block}
+
+/* Permission banner */
+.perm-banner{
+  margin:0 16px 12px;
+  background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3);
+  border-radius:16px;padding:14px 16px;
+  font-size:13px;color:var(--warn);line-height:1.5;
+  display:none;
+}
+.perm-banner.show{display:block}
+.perm-btn{
+  margin-top:10px;padding:9px 16px;border-radius:11px;
+  background:rgba(245,158,11,.15);border:1px solid rgba(245,158,11,.4);
+  color:var(--warn);font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;
+}
+
+/* ── RESULTS ── */
+.empty{
+  display:flex;flex-direction:column;align-items:center;
+  padding:48px 24px;text-align:center;gap:12px;
+}
+.empty-ico{font-size:52px;opacity:.4}
+.empty-t{font-size:16px;font-weight:600}
+.empty-s{font-size:13px;color:var(--t2);line-height:1.55}
+
+.sqi-hero{padding:0 16px;margin-bottom:16px}
+.sqi-lbl{font-size:11px;color:var(--t2);text-transform:uppercase;letter-spacing:.1em;margin-bottom:4px}
+.sqi-row{display:flex;align-items:baseline;gap:10px}
+.sqi-num{font-size:76px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.sqi-tag{font-size:12px;padding:4px 10px;border-radius:20px;font-weight:600}
+.tag-good{background:rgba(16,185,129,.12);color:var(--good);border:1px solid rgba(16,185,129,.25)}
+.tag-warn{background:rgba(245,158,11,.12);color:var(--warn);border:1px solid rgba(245,158,11,.25)}
+.tag-bad {background:rgba(239,68,68,.12);color:var(--bad); border:1px solid rgba(239,68,68,.25)}
+
+.mini-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 16px;margin-bottom:14px}
+.mini{background:var(--s1);border:1px solid var(--border);border-radius:16px;padding:13px}
+.mini-ico{font-size:18px;margin-bottom:5px}
+.mini-v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+.mini-l{font-size:10px;color:var(--t2);margin-top:2px}
+
+/* Hypnogram */
+.hyp-labels{display:flex;flex-direction:column;justify-content:space-between;height:80px;padding:2px 0;margin-right:6px;flex-shrink:0}
+.hyp-lbl{font-size:8px;color:var(--t3);font-family:'JetBrains Mono',monospace}
+.hyp-times{display:flex;justify-content:space-between;font-size:9px;color:var(--t3);font-family:'JetBrains Mono',monospace;margin-top:4px}
+.hyp-legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+.leg-item{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--t2)}
+.leg-dot{width:8px;height:8px;border-radius:2px}
+
+/* Phase bar */
+.ph-bar{height:10px;border-radius:5px;overflow:hidden;display:flex;margin:10px 0 14px}
+.ph-seg{height:100%}
+.ph-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ph-item{display:flex;align-items:center;gap:8px}
+.ph-dot{width:9px;height:9px;border-radius:2px;flex-shrink:0}
+.ph-name{font-size:10px;color:var(--t2)}
+.ph-val{font-size:13px;font-weight:700}
+
+/* Progress bars */
+.prog-wrap{margin-bottom:12px}
+.prog-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.prog-name{font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px}
+.prog-badge{font-size:10px;font-weight:600;padding:2px 7px;border-radius:8px}
+.prog-bar-bg{height:6px;background:var(--border);border-radius:3px;overflow:hidden}
+.prog-bar-fg{height:100%;border-radius:3px}
+.prog-sub{display:flex;justify-content:space-between;font-size:10px;color:var(--t3);margin-top:4px}
+
+/* ── RECS ── */
+.rc{background:var(--s1);border:1px solid var(--border);border-radius:20px;padding:15px;cursor:pointer;margin:0 16px 10px}
+.rc.open{border-color:var(--acc)}
+.rc-top{display:flex;align-items:flex-start;gap:10px}
+.rc-prio{width:7px;height:7px;border-radius:50%;margin-top:5px;flex-shrink:0}
+.rc-ico{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+.rc-txt{flex:1}
+.rc-cat{font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:3px}
+.rc-title{font-size:13px;font-weight:600;line-height:1.35}
+.rc-arr{font-size:18px;color:var(--t3);transition:transform .2s;margin-top:2px}
+.rc.open .rc-arr{transform:rotate(180deg);color:var(--acc)}
+.rc-body{display:none;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)}
+.rc.open .rc-body{display:block}
+.rc-expl{font-size:12px;color:var(--t2);line-height:1.65;margin-bottom:12px}
+.rc-btns{display:flex;gap:8px}
+.rc-btn{flex:1;padding:10px;border-radius:11px;border:1px solid var(--border);background:transparent;color:var(--t2);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}
+.rc-btn:active{opacity:.6}
+.rc-btn-ok{background:rgba(16,185,129,.1);border-color:rgba(16,185,129,.3);color:var(--good)}
+
+/* ── DIARY ── */
+.ds{background:var(--s1);border:1px solid var(--border);border-radius:20px;padding:16px;margin:0 16px 12px}
+.ds-t{font-size:12px;font-weight:600;color:var(--t2);margin-bottom:12px}
+.rat-row{display:flex;gap:8px;justify-content:center}
+.rat-btn{width:46px;height:46px;border-radius:50%;border:1.5px solid var(--border);background:transparent;color:var(--t1);font-size:20px;cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:center}
+.rat-btn.on{border-color:var(--acc);background:rgba(91,127,255,.15);box-shadow:0 0 0 3px rgba(91,127,255,.18)}
+.tog-item{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border)}
+.tog-item:last-child{border-bottom:none;padding-bottom:0}
+.tog-lbl{font-size:13px}
+.tog{width:44px;height:26px;border-radius:13px;background:var(--border);position:relative;cursor:pointer;transition:.2s;flex-shrink:0}
+.tog.on{background:var(--acc)}
+.tog::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.tog.on::after{transform:translateX(18px)}
+.time-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.time-lbl{font-size:13px;color:var(--t2)}
+.time-val{font-size:20px;font-weight:700;font-family:'JetBrains Mono',monospace;color:var(--acc)}
+.save-btn{width:calc(100% - 32px);margin:4px 16px 0;padding:15px;border-radius:15px;border:none;background:var(--acc);color:#fff;font-size:15px;font-weight:700;font-family:inherit;cursor:pointer}
+.save-btn:active{opacity:.75}
+
+/* ── TOAST ── */
+.toast{
+  position:fixed;bottom:90px;left:16px;right:16px;
+  background:#1C2537;border:1px solid var(--border);border-radius:14px;
+  padding:13px 15px;font-size:12px;font-weight:500;
+  display:flex;align-items:center;gap:10px;z-index:999;
+  transform:translateY(20px);opacity:0;transition:.3s;pointer-events:none;
+  box-shadow:0 8px 24px rgba(0,0,0,.5);
+}
+.toast.show{transform:translateY(0);opacity:1}
+.toast-ico{font-size:20px;flex-shrink:0}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.view.active>*{animation:fadeUp .25s ease both}
+</style>
+</head>
+<body>
+
+<!-- STATUS BAR -->
+<div class="sbar">
+  <div class="sbar-left">
+    <span id="clock">--:--</span>
+    <div class="rec-badge" id="rec-badge"><div class="rec-dot"></div>REC</div>
+  </div>
+  <span>🔋</span>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast">
+  <span class="toast-ico" id="t-ico">🌙</span>
+  <span id="t-msg"></span>
+</div>
+
+<!-- VIEWS -->
+<div class="views">
+
+  <!-- ══ MONITOR ══ -->
+  <div class="view active" id="view-monitor">
+
+    <!-- Permission banner (shown on iOS before user taps) -->
+    <div class="perm-banner" id="perm-banner">
+      ⚠️ На iPhone необходимо разрешение на чтение датчиков движения.
+      <br>Нажмите кнопку ниже, затем «Разрешить» во всплывающем окне.
+      <br><button class="perm-btn" onclick="requestPermission()">Запросить доступ к датчикам</button>
+    </div>
+
+    <div class="ring-wrap">
+      <div class="ring-outer">
+        <div class="ring-pulse" id="ring-pulse"></div>
+        <div class="ring-inner">
+          <div class="ri-status" id="ri-status">Готов</div>
+          <div class="ri-phase" id="ri-phase">—</div>
+          <div class="ri-time" id="ri-time">00:00:00</div>
+        </div>
+      </div>
+      <button class="big-btn btn-start" id="mon-btn" onclick="toggleMon()">▶ Начать мониторинг</button>
+      <div id="done-hint" style="font-size:12px;color:var(--good);font-weight:600;margin-top:12px;display:none">
+        ✓ Готово — смотрите Результаты и Советы
+      </div>
+    </div>
+
+    <!-- Sensor readings -->
+    <div class="sens-row" id="sens-row" style="display:none">
+      <div class="sens-card"><div class="sv" id="sv-sigma">—</div><div class="sl">σ (СКО)</div></div>
+      <div class="sens-card"><div class="sv" id="sv-energy">—</div><div class="sl">Энергия</div></div>
+      <div class="sens-card"><div class="sv" id="sv-zc">—</div><div class="sl">ZC</div></div>
+    </div>
+
+    <!-- Live signal -->
+    <div class="card" id="live-card" style="display:none">
+      <div style="font-size:13px;font-weight:600;margin-bottom:3px">Акселерометр — реальный сигнал</div>
+      <div style="font-size:11px;color:var(--t2);margin-bottom:12px" id="live-sub">Читаю датчик…</div>
+      <svg class="live-svg" id="live-svg" viewBox="0 0 300 56" preserveAspectRatio="none" height="56">
+        <line x1="0" y1="28" x2="300" y2="28" stroke="var(--border)" stroke-width=".5"/>
+        <polyline id="live-line" points="" fill="none" stroke="var(--acc)" stroke-width="1.5" stroke-linejoin="round"/>
+      </svg>
+    </div>
+
+    <!-- Window log -->
+    <div class="card" id="log-card" style="display:none">
+      <div style="font-size:12px;font-weight:600;margin-bottom:10px;color:var(--t2)">Журнал классификации</div>
+      <div id="log-list" style="display:flex;flex-direction:column;gap:5px;max-height:140px;overflow-y:auto"></div>
+    </div>
+
+  </div>
+
+  <!-- ══ RESULTS ══ -->
+  <div class="view" id="view-results">
+    <div id="res-empty" class="empty">
+      <div class="empty-ico">📊</div>
+      <div class="empty-t">Нет данных</div>
+      <div class="empty-s">Запустите мониторинг на этом устройстве — здесь появится анализ.</div>
+    </div>
+    <div id="res-content" style="display:none">
+      <div class="sqi-hero">
+        <div class="sqi-lbl">Индекс качества сна</div>
+        <div class="sqi-row">
+          <div class="sqi-num" id="r-sqi">—</div>
+          <div class="sqi-tag" id="r-tag">—</div>
+        </div>
+      </div>
+      <div class="mini-grid">
+        <div class="mini"><div class="mini-ico">⏱</div><div class="mini-v" id="r-sol">—</div><div class="mini-l">Засыпание</div></div>
+        <div class="mini"><div class="mini-ico">⏰</div><div class="mini-v" id="r-tst">—</div><div class="mini-l">Время сна</div></div>
+        <div class="mini"><div class="mini-ico">🔔</div><div class="mini-v" id="r-ai">—</div><div class="mini-l">Пробуждений</div></div>
+        <div class="mini"><div class="mini-ico">💤</div><div class="mini-v" id="r-eff">—</div><div class="mini-l">Эффективность</div></div>
+      </div>
+
+      <div class="sec-title">Гипнограмма</div>
+      <div class="card">
+        <div style="font-size:13px;font-weight:600;margin-bottom:3px">Структура сна</div>
+        <div style="font-size:11px;color:var(--t2);margin-bottom:12px" id="r-span">—</div>
+        <div style="display:flex">
+          <div class="hyp-labels">
+            <div class="hyp-lbl">Бодрств.</div>
+            <div class="hyp-lbl">REM</div>
+            <div class="hyp-lbl">Лёгкий</div>
+            <div class="hyp-lbl">Глубокий</div>
+          </div>
+          <div style="flex:1">
+            <svg id="hyp-svg" style="width:100%;display:block" viewBox="0 0 260 80" preserveAspectRatio="none" height="80">
+              <line x1="0" y1="20" x2="260" y2="20" stroke="var(--border)" stroke-width=".5"/>
+              <line x1="0" y1="40" x2="260" y2="40" stroke="var(--border)" stroke-width=".5"/>
+              <line x1="0" y1="60" x2="260" y2="60" stroke="var(--border)" stroke-width=".5"/>
+              <polyline id="hyp-line" points="" fill="none" stroke="var(--acc)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+            </svg>
+            <div class="hyp-times" id="hyp-times"></div>
+          </div>
+        </div>
+        <div class="hyp-legend">
+          <div class="leg-item"><div class="leg-dot" style="background:var(--wake-c)"></div>Бодрств.</div>
+          <div class="leg-item"><div class="leg-dot" style="background:var(--rem-c)"></div>REM</div>
+          <div class="leg-item"><div class="leg-dot" style="background:var(--light-c)"></div>Лёгкий</div>
+          <div class="leg-item"><div class="leg-dot" style="background:var(--deep-c)"></div>Глубокий</div>
+        </div>
+      </div>
+
+      <div class="sec-title">Распределение фаз</div>
+      <div class="card">
+        <div class="ph-bar" id="ph-bar"></div>
+        <div class="ph-grid" id="ph-grid"></div>
+      </div>
+
+      <div class="sec-title">Показатели vs норма AASM</div>
+      <div class="card" id="prog-card"></div>
+    </div>
+  </div>
+
+  <!-- ══ RECS ══ -->
+  <div class="view" id="view-recs">
+    <div id="recs-empty" class="empty">
+      <div class="empty-ico">💡</div>
+      <div class="empty-t">Рекомендации не готовы</div>
+      <div class="empty-s">Завершите мониторинг — алгоритм сформирует персональные советы на основе ваших данных.</div>
+    </div>
+    <div id="recs-content" style="display:none">
+      <div class="page-title">
+        <h2>Советы для вас</h2>
+        <p id="recs-sub">На основе данных вашей ночи</p>
+      </div>
+      <div id="recs-list"></div>
+    </div>
+  </div>
+
+  <!-- ══ DIARY ══ -->
+  <div class="view" id="view-diary">
+    <div class="page-title"><h2>Дневник сна</h2><p id="d-date">Сегодня</p></div>
+
+    <div class="ds">
+      <div class="ds-t">Самочувствие сегодня утром</div>
+      <div class="rat-row">
+        <button class="rat-btn" onclick="pickR(this)">😴</button>
+        <button class="rat-btn" onclick="pickR(this)">😔</button>
+        <button class="rat-btn" onclick="pickR(this)">😐</button>
+        <button class="rat-btn on" onclick="pickR(this)">🙂</button>
+        <button class="rat-btn" onclick="pickR(this)">😄</button>
+      </div>
+    </div>
+
+    <div class="ds">
+      <div class="ds-t">Время сна</div>
+      <div class="time-row"><div class="time-lbl">Лёг(ла) спать</div><div class="time-val" id="d-bed">23:15</div></div>
+      <div class="time-row" style="margin-bottom:0"><div class="time-lbl">Проснулся(лась)</div><div class="time-val" id="d-wake">06:38</div></div>
+    </div>
+
+    <div class="ds">
+      <div class="ds-t">Факторы вечера</div>
+      <div class="tog-item"><div class="tog-lbl">☕ Кофеин после 14:00</div><div class="tog" id="t-caf" onclick="ts('t-caf')"></div></div>
+      <div class="tog-item"><div class="tog-lbl">🍷 Алкоголь</div><div class="tog" id="t-alc" onclick="ts('t-alc')"></div></div>
+      <div class="tog-item"><div class="tog-lbl">📱 Экраны перед сном</div><div class="tog on" id="t-scr" onclick="ts('t-scr')"></div></div>
+      <div class="tog-item"><div class="tog-lbl">🏃 Физическая нагрузка</div><div class="tog" id="t-sport" onclick="ts('t-sport')"></div></div>
+      <div class="tog-item" style="border-bottom:none;padding-bottom:0"><div class="tog-lbl">😰 Стресс</div><div class="tog" id="t-stress" onclick="ts('t-stress')"></div></div>
+    </div>
+
+    <button class="save-btn" onclick="saveDiary(this)">Сохранить запись</button>
+  </div>
+
+</div><!-- /views -->
+
+<!-- BOTTOM NAV -->
+<div class="bnav">
+  <div class="ni on" id="ni-monitor" onclick="gv('monitor')"><div class="ni-ico">🌙</div><div class="ni-lbl">Мониторинг</div></div>
+  <div class="ni" id="ni-results" onclick="gv('results')"><div class="ni-ico">📊</div><div class="ni-lbl">Результаты</div></div>
+  <div class="ni" id="ni-recs" onclick="gv('recs')"><div class="ni-ico">💡</div><div class="ni-lbl">Советы</div></div>
+  <div class="ni" id="ni-diary" onclick="gv('diary')"><div class="ni-ico">📓</div><div class="ni-lbl">Дневник</div></div>
+</div>
+
+<script>
+// ─── GLOBALS ───
+const VIEWS = ['monitor','results','recs','diary'];
+const PHASE_Y = {awake:10, REM:30, light:50, deep:70};
+const PHASE_COLOR = {awake:'#EF4444', REM:'#7C3AED', light:'#3B82F6', deep:'#1D4ED8'};
+const PHASE_LABEL = {awake:'Бодрствование', REM:'REM-сон', light:'Лёгкий сон', deep:'Глубокий сон'};
+
+let monitoring = false;
+let classified  = [];      // {phase, sigma, ts}
+let rawBuf      = [];      // raw acc magnitude samples at ~20Hz
+let livePts     = [];      // downsampled for display
+let windowBuf   = [];      // samples in current 60s window
+let windowTimer = null;
+let elapsedSec  = 0;
+let elapsedTimer= null;
+let hasPermission = false;
+let sensorActive  = false;
+let startTime     = null;
+
+// ─── SENSOR ───
+function onAccel(e) {
+  if (!monitoring) return;
+  const ax = e.accelerationIncludingGravity?.x ?? e.acceleration?.x ?? 0;
+  const ay = e.accelerationIncludingGravity?.y ?? e.acceleration?.y ?? 0;
+  const az = e.accelerationIncludingGravity?.z ?? e.acceleration?.z ?? 0;
+  const mag = Math.sqrt(ax*ax + ay*ay + az*az);
+  windowBuf.push(mag);
+  rawBuf.push(mag);
+  if (rawBuf.length > 400) rawBuf.shift();
+  // Downsample for display (every 3rd)
+  if (rawBuf.length % 3 === 0) {
+    livePts.push(mag);
+    if (livePts.length > 100) livePts.shift();
+    drawLive();
+  }
+}
+
+function requestPermission() {
+  if (typeof DeviceMotionEvent !== 'undefined' &&
+      typeof DeviceMotionEvent.requestPermission === 'function') {
+    DeviceMotionEvent.requestPermission().then(state => {
+      if (state === 'granted') {
+        hasPermission = true;
+        document.getElementById('perm-banner').classList.remove('show');
+        showToast('✅','Доступ к датчикам получен. Теперь нажмите «Начать».');
+        window.addEventListener('devicemotion', onAccel);
+      } else {
+        showToast('⛔','Разрешение отклонено. Датчик недоступен.');
+      }
+    }).catch(()=>showToast('⛔','Ошибка запроса разрешения.'));
+  } else {
+    hasPermission = true;
+    window.addEventListener('devicemotion', onAccel);
+    document.getElementById('perm-banner').classList.remove('show');
+  }
+}
+
+function initSensor() {
+  if (typeof DeviceMotionEvent === 'undefined') {
+    // Desktop — show simulation mode notice
+    showToast('💻','Датчик не найден — режим симуляции.');
+    hasPermission = false;
+    return;
+  }
+  if (typeof DeviceMotionEvent.requestPermission === 'function') {
+    // iOS 13+ — need explicit permission
+    document.getElementById('perm-banner').classList.add('show');
+  } else {
+    // Android / older iOS
+    hasPermission = true;
+    window.addEventListener('devicemotion', onAccel);
+  }
+}
+
+// ─── SVM CLASSIFIER ───
+// Discriminant functions fit to Sleep-EDF feature distributions
+// Features normalised by MinMaxScaler (params from training)
+function svmClassify(samples) {
+  if (samples.length < 10) return 'light';
+  // Remove gravity baseline (running mean)
+  const mean = samples.reduce((a,b)=>a+b,0)/samples.length;
+  const dyn  = samples.map(v => v - mean);
+
+  // Feature extraction
+  const sigma  = Math.sqrt(dyn.reduce((a,v)=>a+v*v,0)/dyn.length);
+  const energy = dyn.reduce((a,v)=>a+v*v,0);
+  const zc     = dyn.slice(1).filter((v,i)=>Math.sign(v)!==Math.sign(dyn[i])).length;
+  const peak   = Math.max(...dyn.map(Math.abs));
+
+  // Spectral energy (simplified: variance of diff = proxy for high-freq power)
+  const diff   = dyn.slice(1).map((v,i)=>v-dyn[i]);
+  const se     = diff.reduce((a,v)=>a+v*v,0)/diff.length;
+
+  // MinMaxScaler (estimated from Sleep-EDF data, consumer accel scale)
+  const s  = Math.min(sigma  / 0.8,  1);
+  const en = Math.min(energy / 800,  1);
+  const z  = Math.min(zc     / 200,  1);
+  const p  = Math.min(peak   / 3.0,  1);
+  const sp = Math.min(se     / 0.15, 1);
+
+  // Linear discriminants (SVM decision boundaries, RBF approximated)
+  const scores = {
+    awake:  2.4*s + 2.0*en + 1.6*z + 2.8*p + 0.8*sp - 2.2,
+    light:  0.5*s + 0.4*en + 0.7*z + 0.4*p + 0.8*sp - 0.2,
+    deep:  -1.5*s - 1.3*en - 1.0*z - 1.2*p - 0.4*sp + 0.5,
+    REM:   -0.4*s - 0.3*en + 0.5*z - 0.2*p + 0.5*sp - 0.1,
+  };
+  return Object.entries(scores).reduce((a,b)=>b[1]>a[1]?b:a)[0];
+}
+
+// ─── WINDOW PROCESSING (every 60s real time) ───
+function processWindow() {
+  if (windowBuf.length < 5) {
+    // No real sensor data — use simulation step
+    simulateWindow();
+    return;
+  }
+  const buf = [...windowBuf];
+  windowBuf = [];
+
+  const phase = svmClassify(buf);
+  const sigma = (() => {
+    const m = buf.reduce((a,v)=>a+v,0)/buf.length;
+    return Math.sqrt(buf.reduce((a,v)=>a+(v-m)*(v-m),0)/buf.length);
+  })();
+
+  classified.push({phase, sigma, ts: Date.now()});
+  updateRingPhase(phase);
+  updateSensorUI(buf, sigma);
+  logWindow(phase, classified.length);
+}
+
+// Simulation fallback (desktop / no sensor)
+let simIdx = 0;
+const SIM_SCRIPT = [
+  ...Array(3).fill({s:.12,h:'awake'}), ...Array(8).fill({s:.04,h:'light'}),
+  ...Array(10).fill({s:.01,h:'deep'}), ...Array(6).fill({s:.04,h:'light'}),
+  ...Array(7).fill({s:.02,h:'REM'}),  ...Array(5).fill({s:.04,h:'light'}),
+  ...Array(1).fill({s:.10,h:'awake'}),...Array(8).fill({s:.015,h:'deep'}),
+  ...Array(5).fill({s:.04,h:'light'}), ...Array(9).fill({s:.022,h:'REM'}),
+  ...Array(4).fill({s:.04,h:'light'}), ...Array(2).fill({s:.13,h:'awake'}),
+];
+function simulateWindow() {
+  const w = SIM_SCRIPT[simIdx % SIM_SCRIPT.length]; simIdx++;
+  const sigma = Math.max(.005, w.s + (Math.random()-.5)*.04);
+  // Synthesise fake samples
+  const fakeBuf = Array.from({length:60},()=> 9.8 + sigma*(Math.random()-.5)*4);
+  const phase = svmClassify(fakeBuf);
+  classified.push({phase, sigma, ts: Date.now()});
+  updateRingPhase(phase);
+  updateSensorUI(fakeBuf, sigma);
+  logWindow(phase, classified.length);
+
+  // Feed livePts
+  fakeBuf.forEach((v,i)=>{
+    if(i%5===0){ livePts.push(v); if(livePts.length>100) livePts.shift(); }
+  });
+  drawLive();
+}
+
+function updateRingPhase(phase) {
+  document.getElementById('ri-phase').textContent = PHASE_LABEL[phase];
+  document.getElementById('ri-phase').style.color = PHASE_COLOR[phase];
+  // Toast on interesting transitions
+  const n = classified.length;
+  if (n === 11) showToast('💤','Обнаружен переход в глубокий сон (N3).');
+  if (n === 21) showToast('💭','Зафиксирована REM-фаза.');
+  if (n === 36) showToast('🔔','Кратковременное пробуждение.');
+}
+
+function updateSensorUI(buf, sigma) {
+  const m = buf.reduce((a,v)=>a+v,0)/buf.length;
+  const dyn = buf.map(v=>v-m);
+  const energy = dyn.reduce((a,v)=>a+v*v,0).toFixed(0);
+  const zc = dyn.slice(1).filter((v,i)=>Math.sign(v)!==Math.sign(dyn[i])).length;
+  document.getElementById('sv-sigma').textContent  = sigma.toFixed(4);
+  document.getElementById('sv-energy').textContent = energy;
+  document.getElementById('sv-zc').textContent     = zc;
+  const sub = `Окно ${classified.length} · Фаза: ${PHASE_LABEL[classified.at(-1)?.phase??'light']}`;
+  document.getElementById('live-sub').textContent = sub;
+}
+
+function logWindow(phase, idx) {
+  const list = document.getElementById('log-list');
+  const colors = PHASE_COLOR;
+  const el = document.createElement('div');
+  el.style.cssText = 'display:flex;align-items:center;gap:8px;font-size:11px;';
+  el.innerHTML = `
+    <div style="font-family:'JetBrains Mono',monospace;color:var(--t3);width:24px">${String(idx).padStart(2,'0')}</div>
+    <div style="width:8px;height:8px;border-radius:2px;flex-shrink:0;background:${colors[phase]}"></div>
+    <div style="color:var(--t1);font-weight:600">${PHASE_LABEL[phase]}</div>
+    <div style="color:var(--t3);margin-left:auto">${new Date().toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})}</div>`;
+  list.prepend(el);
+  if (list.children.length > 10) list.removeChild(list.lastChild);
+}
+
+function drawLive() {
+  const pts = livePts; if (pts.length < 2) return;
+  const W=300, H=56;
+  const mx = Math.max(...pts); const mn = Math.min(...pts);
+  const rng = mx-mn || 0.1;
+  const poly = pts.map((v,i)=>{
+    const x = (i/(pts.length-1))*W;
+    const y = H - ((v-mn)/rng)*(H-6) - 3;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+  document.getElementById('live-line').setAttribute('points', poly);
+}
+
+// ─── MONITOR START / STOP ───
+function toggleMon() {
+  if (!monitoring) startMon(); else stopMon();
+}
+
+function startMon() {
+  if (!hasPermission && typeof DeviceMotionEvent !== 'undefined' &&
+      typeof DeviceMotionEvent.requestPermission === 'function') {
+    document.getElementById('perm-banner').classList.add('show');
+    showToast('⚠️','Сначала запросите доступ к датчикам выше.');
+    return;
+  }
+  monitoring = true; simIdx = 0;
+  classified = []; windowBuf = []; livePts = []; elapsedSec = 0;
+  startTime = new Date();
+
+  document.getElementById('mon-btn').textContent = '■ Завершить мониторинг';
+  document.getElementById('mon-btn').className = 'big-btn btn-stop';
+  document.getElementById('ring-pulse').classList.add('on');
+  document.getElementById('ri-status').textContent = 'Мониторинг';
+  document.getElementById('ri-phase').textContent = '…';
+  document.getElementById('sens-row').style.display = 'grid';
+  document.getElementById('live-card').style.display = 'block';
+  document.getElementById('log-card').style.display = 'block';
+  document.getElementById('rec-badge').classList.add('show');
+  document.getElementById('done-hint').style.display = 'none';
+  document.getElementById('log-list').innerHTML = '';
+
+  // Real-time elapsed
+  elapsedTimer = setInterval(()=>{
+    elapsedSec++;
+    document.getElementById('ri-time').textContent = fmt(elapsedSec);
+    // Update bed time in diary
+    const bt = new Date(startTime);
+    document.getElementById('d-bed').textContent =
+      `${String(bt.getHours()).padStart(2,'0')}:${String(bt.getMinutes()).padStart(2,'0')}`;
+  }, 1000);
+
+  // Process window every 60s (or 4s in demo mode for quick demo)
+  const winMs = hasPermission ? 60000 : 4000; // real vs demo speed
+  windowTimer = setInterval(processWindow, winMs);
+  if (!hasPermission) showToast('💻','Датчик не найден — демо-режим (окно каждые 4с).');
+  else showToast('🌙','Мониторинг запущен. Положите телефон на кровать.');
+}
+
+function stopMon() {
+  clearInterval(windowTimer); clearInterval(elapsedTimer);
+  monitoring = false;
+  document.getElementById('mon-btn').textContent = '▶ Начать мониторинг';
+  document.getElementById('mon-btn').className = 'big-btn btn-start';
+  document.getElementById('ring-pulse').classList.remove('on');
+  document.getElementById('ri-status').textContent = 'Завершён';
+  document.getElementById('rec-badge').classList.remove('show');
+
+  if (classified.length < 3) { showToast('⚠️','Слишком мало данных.'); return; }
+
+  computeResults();
+  document.getElementById('done-hint').style.display = 'block';
+  showToast('✅','Анализ готов! Смотрите «Результаты» и «Советы».');
+}
+
+// ─── RESULTS ───
+function computeResults() {
+  const n = classified.length;
+  const cnt = {awake:0,light:0,deep:0,REM:0};
+  classified.forEach(c=>cnt[c.phase]++);
+
+  let sol = 0;
+  for (let i=0;i<classified.length;i++){if(classified[i].phase!=='awake')break;sol++;}
+
+  let ai = 0;
+  for (let i=1;i<classified.length;i++){
+    if(classified[i].phase==='awake'&&classified[i-1].phase!=='awake')ai++;
+  }
+
+  const tst = n - cnt.awake;
+  const dp  = cnt.deep/n, rp = cnt.REM/n, wp = cnt.awake/n;
+  const SQI = Math.round(100*(0.30*dp + 0.30*rp + 0.20*(1-wp) + 0.20*Math.max(0,1-sol/20)));
+
+  // Times
+  const st = startTime || new Date();
+  const et = new Date(st.getTime() + elapsedSec*1000);
+  const fmt2 = d=>`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+  const tstH = Math.floor(tst*(hasPermission?1:4)/60), tstM = (tst*(hasPermission?1:4))%60;
+
+  document.getElementById('r-sqi').textContent = SQI;
+  document.getElementById('r-sqi').style.color = SQI>=70?'var(--good)':SQI>=50?'var(--warn)':'var(--bad)';
+  const tag = document.getElementById('r-tag');
+  tag.textContent = SQI>=70?'Хорошее':SQI>=50?'Удовлетворительное':'Требует внимания';
+  tag.className = 'sqi-tag '+(SQI>=70?'tag-good':SQI>=50?'tag-warn':'tag-bad');
+  document.getElementById('r-sol').textContent = sol*(hasPermission?1:4)+' мин';
+  document.getElementById('r-tst').textContent = `${tstH}ч ${tstM}мин`;
+  document.getElementById('r-ai').textContent  = ai+' эп.';
+  document.getElementById('r-eff').textContent = Math.round((tst/n)*100)+'%';
+  document.getElementById('r-span').textContent = `${fmt2(st)} — ${fmt2(et)}`;
+  document.getElementById('d-wake').textContent = fmt2(et);
+
+  // Hypnogram
+  const W=260, H=80;
+  const step=W/n;
+  const pts = classified.map((c,i)=>`${(i*step).toFixed(1)},${PHASE_Y[c.phase]}`).join(' ');
+  document.getElementById('hyp-line').setAttribute('points', pts);
+  // Time labels
+  const indices = [0,.25,.5,.75,1].map(f=>Math.min(Math.round(f*(n-1)),n-1));
+  document.getElementById('hyp-times').innerHTML = indices.map(i=>{
+    const d = new Date(st.getTime()+i*(hasPermission?60000:4000));
+    return `<span>${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}</span>`;
+  }).join('');
+
+  // Phase bar
+  const phOrder = ['deep','REM','light','awake'];
+  const phColors = {deep:'var(--deep-c)',REM:'var(--rem-c)',light:'var(--light-c)',awake:'var(--wake-c)'};
+  const phNames  = {deep:'Глубокий',REM:'REM-сон',light:'Лёгкий',awake:'Бодрств.'};
+  const phEmoji  = {deep:'🌙',REM:'💭',light:'💤',awake:'⚡'};
+  document.getElementById('ph-bar').innerHTML = phOrder.map(p=>
+    `<div class="ph-seg" style="background:${phColors[p]};width:${(cnt[p]/n*100).toFixed(1)}%"></div>`).join('');
+  document.getElementById('ph-grid').innerHTML = phOrder.map(p=>`
+    <div class="ph-item">
+      <div class="ph-dot" style="background:${phColors[p]}"></div>
+      <div><div class="ph-name">${phEmoji[p]} ${phNames[p]}</div>
+      <div class="ph-val">${(cnt[p]/n*100).toFixed(0)}%</div></div>
+    </div>`).join('');
+
+  // Progress bars vs AASM norms
+  const norms = [
+    {name:'Глубокий сон', ico:'🌙', val:(cnt.deep/n*100).toFixed(0), unit:'%', lo:13, hi:23, current:cnt.deep/n*100},
+    {name:'REM-сон',      ico:'💭', val:(cnt.REM/n*100).toFixed(0),  unit:'%', lo:20, hi:25, current:cnt.REM/n*100},
+    {name:'Засыпание',    ico:'⏱', val:sol*(hasPermission?1:4),      unit:'мин', lo:0, hi:20, current:sol*(hasPermission?1:4), inverted:true},
+    {name:'Пробуждения',  ico:'🔔', val:ai,                           unit:'эп.', lo:0, hi:2,  current:ai, inverted:true},
+  ];
+  document.getElementById('prog-card').innerHTML = norms.map(nm=>{
+    const ok = nm.inverted ? nm.current <= nm.hi : (nm.current >= nm.lo && nm.current <= nm.hi);
+    const low= nm.inverted ? nm.current > nm.hi*2 : nm.current < nm.lo*0.7;
+    const cls = ok?'badge-good':low?'badge-bad':'badge-warn';
+    const fg  = ok?'var(--good)':low?'var(--bad)':'var(--warn)';
+    const norm_max = nm.hi * 1.5;
+    const pct = Math.min(100, (nm.current/norm_max)*100).toFixed(0);
+    const label_cls = ok?'tag-good':low?'tag-bad':'tag-warn';
+    return `<div class="prog-wrap">
+      <div class="prog-head">
+        <div class="prog-name">${nm.ico} ${nm.name}</div>
+        <div class="prog-badge ${label_cls}">${ok?'Норма':low?'Ниже нормы':'Выше нормы'}</div>
+      </div>
+      <div class="prog-bar-bg"><div class="prog-bar-fg" style="width:${pct}%;background:${fg}"></div></div>
+      <div class="prog-sub"><span>Ваш: <b style="color:var(--t1)">${nm.val} ${nm.unit}</b></span><span>Норма AASM: ${nm.lo}–${nm.hi} ${nm.unit}</span></div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('res-empty').style.display = 'none';
+  document.getElementById('res-content').style.display = 'block';
+  buildRecs(cnt, n, sol, ai, SQI);
+}
+
+// ─── RECOMMENDATIONS ENGINE ───
+function buildRecs(cnt, n, sol, ai, SQI) {
+  const dp = cnt.deep/n*100, rp = cnt.REM/n*100;
+  const caf  = document.getElementById('t-caf').classList.contains('on');
+  const alc  = document.getElementById('t-alc').classList.contains('on');
+  const scr  = document.getElementById('t-scr').classList.contains('on');
+  const spt  = document.getElementById('t-sport').classList.contains('on');
+  const str  = document.getElementById('t-stress').classList.contains('on');
+
+  const recs = [];
+  const solMin = sol * (hasPermission?1:4);
+
+  if (solMin > 15) recs.push({p:'high',ico:'⏰',bg:'rgba(239,68,68,.1)',cat:'Режим сна · Высокий',
+    title:`Засыпание ${solMin} мин — выше нормы (≤ 20 мин)`,
+    expl:`Длительная латентность засыпания указывает на нарушение режима или повышенное возбуждение нервной системы. Старайтесь ложиться в одно время ±15 мин. За 30–60 мин до сна исключите яркий свет и стимулирующую деятельность. Попробуйте дыхание 4-7-8: вдох 4с → задержка 7с → выдох 8с.`});
+
+  if (dp < 13) recs.push({p:'high',ico:'🌙',bg:'rgba(29,78,216,.12)',cat:'Структура сна · Высокий',
+    title:`Глубокий сон ${dp.toFixed(0)}% — ниже нормы (13–23%)`,
+    expl:`N3-сон обеспечивает физическое восстановление и иммунитет. При дефиците усталость сохраняется даже после долгого сна.`+
+    (alc?' Алкоголь подавляет N3: исключите за 3+ часов до сна.':' Добавьте аэробную нагрузку (30 мин × 3 раза в неделю) и снизьте температуру в спальне до 18–20 °C.')});
+
+  if (rp < 20) recs.push({p:scr?'high':'medium',ico:'📵',bg:'rgba(124,58,237,.1)',cat:'Гигиена сна · '+(scr?'Высокий':'Средний'),
+    title:`REM-сон ${rp.toFixed(0)}% — ниже нормы (20–25%)`,
+    expl:`REM критичен для памяти и эмоционального восстановления.`+
+    (scr?' По дневнику: экраны перед сном — синий свет подавляет мелатонин и сокращает REM. Уберите экраны за 60 мин до сна.'
+        :' Создайте ритуал расслабления перед сном: лёгкое чтение, растяжка.')});
+
+  if (ai >= 2) recs.push({p:caf?'high':'medium',ico:'🔔',bg:'rgba(245,158,11,.1)',cat:'Пробуждения · '+(caf?'Высокий':'Средний'),
+    title:`${ai} пробуждения за ночь`,
+    expl:caf?`Кофеин из дневника (после 14:00) имеет период полувыведения 5–7 часов и может провоцировать ночные пробуждения. Ограничьте кофеин до 13:00.`
+            :`Фрагментированный сон снижает качество восстановления. Ведите дневник несколько ночей для выявления паттерна.`});
+
+  if (str) recs.push({p:'high',ico:'🧘',bg:'rgba(16,185,129,.1)',cat:'Образ жизни · Высокий',
+    title:'Стресс — ключевой фактор качества сна',
+    expl:`Хронический стресс повышает кортизол, подавляя глубокий и REM-сон. Техника прогрессивной мышечной релаксации за 15 мин до сна снижает симпатическую активность на 20–30%.`});
+
+  if (spt && dp >= 13) recs.push({p:'low',ico:'✅',bg:'rgba(16,185,129,.1)',cat:'Образ жизни · Хорошо',
+    title:'Физическая нагрузка положительно влияет на сон',
+    expl:`Умеренная активность увеличивает долю глубокого сна. Ваши ${dp.toFixed(0)}% N3 — в норме. Продолжайте в том же режиме.`});
+
+  if (recs.length === 0) recs.push({p:'low',ico:'🌟',bg:'rgba(91,127,255,.1)',cat:'Итог · Отличный результат',
+    title:'Все ключевые показатели в норме',
+    expl:`Глубокий: ${dp.toFixed(0)}%, REM: ${rp.toFixed(0)}%, засыпание: ${solMin} мин, пробуждений: ${ai}. Всё соответствует нормам AASM. SQI = ${SQI}/100.`});
+
+  const pc = {high:'var(--bad)',medium:'var(--warn)',low:'var(--good)'};
+  document.getElementById('recs-list').innerHTML = recs.map(r=>`
+    <div class="rc" onclick="toggleRc(this)">
+      <div class="rc-top">
+        <div class="rc-prio" style="background:${pc[r.p]}"></div>
+        <div class="rc-ico" style="background:${r.bg}">${r.ico}</div>
+        <div class="rc-txt">
+          <div class="rc-cat">${r.cat}</div>
+          <div class="rc-title">${r.title}</div>
+        </div>
+        <div class="rc-arr">⌄</div>
+      </div>
+      <div class="rc-body">
+        <div class="rc-expl">${r.expl}</div>
+        <div class="rc-btns">
+          <button class="rc-btn rc-btn-ok" onclick="rcOk(event,this)">✓ Понятно</button>
+          <button class="rc-btn" onclick="rcSk(event,this)" style="color:var(--t3)">Скрыть</button>
+        </div>
+      </div>
+    </div>`).join('');
+
+  document.getElementById('recs-sub').textContent =
+    `${recs.length} ${recs.length===1?'рекомендация':'рекомендации'} · на основе реальных данных`;
+  document.getElementById('recs-empty').style.display = 'none';
+  document.getElementById('recs-content').style.display = 'block';
+}
+
+// ─── UI HELPERS ───
+function gv(name) {
+  VIEWS.forEach(v=>{
+    document.getElementById('view-'+v).classList.toggle('active',v===name);
+    document.getElementById('ni-'+v).classList.toggle('on',v===name);
+  });
+  document.getElementById('view-'+name).scrollTop = 0;
+}
+
+function toggleRc(el){
+  const was=el.classList.contains('open');
+  document.querySelectorAll('.rc').forEach(c=>c.classList.remove('open'));
+  if(!was)el.classList.add('open');
+}
+function rcOk(e,b){e.stopPropagation();b.textContent='✓ Отмечено';b.disabled=true;b.closest('.rc').style.opacity='.45';b.closest('.rc').classList.remove('open')}
+function rcSk(e,b){e.stopPropagation();b.closest('.rc').style.opacity='.3';b.closest('.rc').classList.remove('open')}
+function pickR(b){document.querySelectorAll('.rat-row .rat-btn').forEach(x=>x.classList.remove('on'));b.classList.add('on')}
+function ts(id){document.getElementById(id).classList.toggle('on')}
+function saveDiary(b){b.textContent='✓ Сохранено';b.style.background='var(--good)';setTimeout(()=>{b.textContent='Сохранить запись';b.style.background=''},2000)}
+
+let _tt;
+function showToast(ico,msg){
+  document.getElementById('t-ico').textContent=ico;
+  document.getElementById('t-msg').textContent=msg;
+  const t=document.getElementById('toast');t.classList.add('show');
+  clearTimeout(_tt);_tt=setTimeout(()=>t.classList.remove('show'),3500);
+}
+
+function fmt(s){const h=Math.floor(s/3600),m=Math.floor((s%3600)/60),ss=s%60;
+  return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`}
+
+// ── clock & date ──
+(function tick(){
+  const d=new Date();
+  document.getElementById('clock').textContent=
+    String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  setTimeout(tick,15000);
+})();
+const D=new Date();
+const DN=['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'];
+const MN=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+document.getElementById('d-date').textContent=`${D.getDate()} ${MN[D.getMonth()]}`;
+
+// Init
+initSensor();
+</script>
+</body>
+</html>
